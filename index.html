@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomodoro Neon</title>
+  <style>
+    :root {
+      --neon-red:    #ff2d55;
+      --neon-green:  #0fff50;
+      --neon-blue:   #00cfff;
+      --neon-purple: #bf5fff;
+      --bg:          #0a0a0f;
+      --surface:     #12121c;
+      --text:        #e0e0f0;
+      --muted:       #555570;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Courier New', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2rem;
+      padding: 2rem;
+    }
+
+    /* ── Header ── */
+    h1 {
+      font-size: 1.4rem;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--neon-blue);
+      text-shadow: 0 0 8px var(--neon-blue), 0 0 20px var(--neon-blue);
+    }
+
+    /* ── Mode tabs ── */
+    #modes {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .mode-btn {
+      background: none;
+      border: 1px solid var(--muted);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.75rem;
+      letter-spacing: 0.15em;
+      padding: 0.35rem 1rem;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-transform: uppercase;
+    }
+
+    .mode-btn.active,
+    .mode-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      text-shadow: 0 0 6px var(--accent);
+      box-shadow: 0 0 8px -2px var(--accent);
+    }
+
+    /* ── Ring + Timer ── */
+    #clock {
+      position: relative;
+      width: 220px;
+      height: 220px;
+    }
+
+    #ring-bg, #ring-fill {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #ring-bg circle, #ring-fill circle {
+      cx: 110; cy: 110; r: 95;
+      fill: none;
+      stroke-width: 8;
+      stroke-linecap: round;
+    }
+
+    #ring-bg circle  { stroke: var(--surface); }
+    #ring-fill circle {
+      stroke: var(--accent);
+      filter: drop-shadow(0 0 6px var(--accent));
+      stroke-dasharray: 597;       /* 2πr ≈ 596.9 */
+      stroke-dashoffset: 0;
+      transform: rotate(-90deg);
+      transform-origin: 110px 110px;
+      transition: stroke-dashoffset 0.8s ease, stroke 0.4s;
+    }
+
+    #time-display {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.2rem;
+    }
+
+    #countdown {
+      font-size: 3rem;
+      font-weight: bold;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      text-shadow: 0 0 10px var(--accent), 0 0 30px var(--accent);
+      transition: color 0.4s, text-shadow 0.4s;
+    }
+
+    #phase-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    /* ── Controls ── */
+    #controls {
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+    }
+
+    .ctrl-btn {
+      background: none;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 0.9rem;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ctrl-btn:hover {
+      background: var(--accent);
+      color: var(--bg);
+      box-shadow: 0 0 16px var(--accent);
+    }
+
+    #btn-start {
+      width: 64px;
+      height: 64px;
+      font-size: 1.4rem;
+    }
+
+    /* ── Session dots ── */
+    #session-dots {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    .dot.done {
+      background: var(--neon-green);
+      box-shadow: 0 0 6px var(--neon-green);
+    }
+
+    .dot.active {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50%       { transform: scale(1.35); }
+    }
+
+    /* ── History ── */
+    #history-wrap {
+      width: 100%;
+      max-width: 380px;
+    }
+
+    #history-title {
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 0.6rem;
+      text-align: center;
+    }
+
+    #history-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+
+    #history-list::-webkit-scrollbar { width: 3px; }
+    #history-list::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 2px; }
+
+    #history-list li {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--muted);
+      padding: 0.25rem 0.5rem;
+      border-left: 2px solid var(--surface);
+      transition: border-color 0.2s;
+    }
+
+    #history-list li:first-child {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .hist-type { text-transform: uppercase; letter-spacing: 0.1em; }
+    .hist-time { opacity: 0.6; }
+
+    /* ── Sound toggle ── */
+    #sound-toggle {
+      position: fixed;
+      top: 1.2rem;
+      right: 1.5rem;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 1.2rem;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    #sound-toggle:hover { color: var(--text); }
+    #sound-toggle.on    { color: var(--neon-green); }
+
+    /* ── Scanline overlay ── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0,0,0,0.06) 3px,
+        rgba(0,0,0,0.06) 4px
+      );
+      pointer-events: none;
+      z-index: 999;
+    }
+  </style>
+</head>
+<body>
+
+<button id="sound-toggle" title="Som">🔇</button>
+
+<h1>⬡ Pomodoro Neon</h1>
+
+<div id="modes">
+  <button class="mode-btn active" data-mode="focus">Foco 25</button>
+  <button class="mode-btn" data-mode="short">Pausa 5</button>
+  <button class="mode-btn" data-mode="long">Pausa Longa 15</button>
+</div>
+
+<div id="clock">
+  <svg id="ring-bg"  viewBox="0 0 220 220"><circle /></svg>
+  <svg id="ring-fill" viewBox="0 0 220 220"><circle id="arc" /></svg>
+  <div id="time-display">
+    <span id="countdown">25:00</span>
+    <span id="phase-label">pronto</span>
+  </div>
+</div>
+
+<div id="controls">
+  <button class="ctrl-btn" id="btn-reset" title="Reiniciar">↺</button>
+  <button class="ctrl-btn" id="btn-start" title="Iniciar/Pausar">▶</button>
+  <button class="ctrl-btn" id="btn-skip"  title="Pular">⏭</button>
+</div>
+
+<div id="session-dots">
+  <div class="dot active" data-idx="0"></div>
+  <div class="dot"        data-idx="1"></div>
+  <div class="dot"        data-idx="2"></div>
+  <div class="dot"        data-idx="3"></div>
+</div>
+
+<div id="history-wrap">
+  <p id="history-title">histórico de hoje</p>
+  <ul id="history-list">
+    <li style="justify-content:center; opacity:0.4">nenhuma sessão ainda</li>
+  </ul>
+</div>
+
+<script>
+  /* ── Config ── */
+  const MODES = {
+    focus: { label: 'Foco',         minutes: 25, accent: '#ff2d55' },
+    short: { label: 'Pausa Curta',  minutes: 5,  accent: '#0fff50' },
+    long:  { label: 'Pausa Longa',  minutes: 15, accent: '#00cfff' },
+  };
+  const TOTAL_SESSIONS = 4;
+  const CIRCUMFERENCE   = 2 * Math.PI * 95; // ≈ 596.9
+
+  /* ── State ── */
+  let mode        = 'focus';
+  let totalSecs   = MODES.focus.minutes * 60;
+  let remaining   = totalSecs;
+  let running     = false;
+  let interval    = null;
+  let session     = 0;       // 0-3
+  let soundOn     = false;
+  let history     = [];
+
+  /* ── DOM refs ── */
+  const countdown   = document.getElementById('countdown');
+  const phaseLabel  = document.getElementById('phase-label');
+  const arc         = document.getElementById('arc');
+  const btnStart    = document.getElementById('btn-start');
+  const btnReset    = document.getElementById('btn-reset');
+  const btnSkip     = document.getElementById('btn-skip');
+  const soundToggle = document.getElementById('sound-toggle');
+  const historyList = document.getElementById('history-list');
+  const dots        = Array.from(document.querySelectorAll('.dot'));
+
+  /* ── Audio (Web Audio API, no file needed) ── */
+  let audioCtx = null;
+
+  function getAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    return audioCtx;
+  }
+
+  function beep(freq = 880, duration = 0.15, vol = 0.3, type = 'sine') {
+    if (!soundOn) return;
+    const ctx = getAudio();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = freq;
+    osc.type = type;
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + duration);
+  }
+
+  function chime() {
+    // Three-note rising chime
+    [660, 880, 1100].forEach((f, i) => {
+      setTimeout(() => beep(f, 0.3, 0.25, 'sine'), i * 160);
+    });
+  }
+
+  function tick() {
+    beep(1200, 0.04, 0.1, 'square');
+  }
+
+  /* ── Accent helpers ── */
+  function setAccent(color) {
+    document.documentElement.style.setProperty('--accent', color);
+  }
+
+  /* ── Display ── */
+  function formatTime(s) {
+    const m = Math.floor(s / 60);
+    const ss = s % 60;
+    return `${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+  }
+
+  function updateDisplay() {
+    countdown.textContent = formatTime(remaining);
+    const progress = 1 - remaining / totalSecs;
+    arc.style.strokeDashoffset = CIRCUMFERENCE * (1 - progress);
+  }
+
+  function updateDots() {
+    dots.forEach((d, i) => {
+      d.classList.remove('done', 'active');
+      if (i < session)    d.classList.add('done');
+      if (i === session)  d.classList.add('active');
+    });
+  }
+
+  /* ── Mode switching ── */
+  function switchMode(newMode) {
+    stop();
+    mode      = newMode;
+    totalSecs = MODES[newMode].minutes * 60;
+    remaining = totalSecs;
+    setAccent(MODES[newMode].accent);
+    phaseLabel.textContent = 'pronto';
+    btnStart.textContent   = '▶';
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === newMode);
+    });
+    arc.style.strokeDashoffset = 0;
+    updateDisplay();
+  }
+
+  /* ── Timer logic ── */
+  function start() {
+    if (audioCtx === null && soundOn) getAudio(); // unlock context
+    running = true;
+    btnStart.textContent = '⏸';
+    phaseLabel.textContent = mode === 'focus' ? 'focando…' : 'descansando…';
+    interval = setInterval(() => {
+      if (remaining <= 0) {
+        finish();
+        return;
+      }
+      remaining--;
+      tick();
+      updateDisplay();
+    }, 1000);
+  }
+
+  function pause() {
+    running = false;
+    clearInterval(interval);
+    btnStart.textContent = '▶';
+    phaseLabel.textContent = 'pausado';
+  }
+
+  function stop() {
+    running = false;
+    clearInterval(interval);
+    remaining = totalSecs;
+    btnStart.textContent = '▶';
+    arc.style.strokeDashoffset = 0;
+    updateDisplay();
+  }
+
+  function finish() {
+    clearInterval(interval);
+    running = false;
+    remaining = 0;
+    updateDisplay();
+    chime();
+    phaseLabel.textContent = 'concluído ✓';
+    btnStart.textContent   = '▶';
+
+    // Log history
+    addHistory(MODES[mode].label);
+
+    // Auto-advance session counter on focus
+    if (mode === 'focus') {
+      session = (session + 1) % TOTAL_SESSIONS;
+      updateDots();
+    }
+  }
+
+  /* ── History ── */
+  function addHistory(label) {
+    const now = new Date();
+    const time = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+    history.unshift({ label, time });
+    renderHistory();
+  }
+
+  function renderHistory() {
+    if (history.length === 0) return;
+    historyList.innerHTML = history.map((h, i) =>
+      `<li>
+        <span class="hist-type">${h.label}</span>
+        <span class="hist-time">${h.time}</span>
+      </li>`
+    ).join('');
+  }
+
+  /* ── Events ── */
+  btnStart.addEventListener('click', () => {
+    if (running) pause(); else start();
+  });
+
+  btnReset.addEventListener('click', () => {
+    stop();
+    phaseLabel.textContent = 'pronto';
+  });
+
+  btnSkip.addEventListener('click', () => {
+    stop();
+    if (mode === 'focus') {
+      session = (session + 1) % TOTAL_SESSIONS;
+      updateDots();
+      // Auto-switch to appropriate break
+      switchMode(session === 0 ? 'long' : 'short');
+    } else {
+      switchMode('focus');
+    }
+    phaseLabel.textContent = 'pronto';
+  });
+
+  soundToggle.addEventListener('click', () => {
+    soundOn = !soundOn;
+    soundToggle.textContent = soundOn ? '🔊' : '🔇';
+    soundToggle.classList.toggle('on', soundOn);
+    if (soundOn) beep(660, 0.1); // confirmation beep
+  });
+
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+  });
+
+  /* ── Spacebar shortcut ── */
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && e.target === document.body) {
+      e.preventDefault();
+      if (running) pause(); else start();
+    }
+    if (e.code === 'KeyR') stop();
+  });
+
+  /* ── Init ── */
+  setAccent(MODES.focus.accent);
+  updateDisplay();
+  updateDots();
+</script>
+</body>
+</html>
