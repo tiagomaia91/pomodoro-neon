@@ -328,6 +328,7 @@
   let session     = 0;       // 0-3
   let soundOn     = false;
   let history     = [];
+  let alarmTimer  = null;
 
   /* ── DOM refs ── */
   const countdown   = document.getElementById('countdown');
@@ -363,15 +364,48 @@
     osc.stop(ctx.currentTime + duration);
   }
 
-  function chime() {
-    // Three-note rising chime
-    [660, 880, 1100].forEach((f, i) => {
-      setTimeout(() => beep(f, 0.3, 0.25, 'sine'), i * 160);
-    });
+  /* ── Avisos por tempo restante ── */
+
+  function warnFiveMin() {
+    // Dois pings suaves ascendentes — "5 minutos restantes"
+    beep(660, 0.25, 0.22, 'sine');
+    setTimeout(() => beep(880, 0.30, 0.22, 'sine'), 320);
   }
 
-  function tick() {
-    beep(1200, 0.04, 0.1, 'square');
+  function warnOneMin() {
+    // Três bipes urgentes — "1 minuto restante"
+    [0, 220, 440].forEach(d => setTimeout(() => beep(1100, 0.18, 0.35, 'square'), d));
+  }
+
+  function warnBreakEnd() {
+    // Dois tons suaves — "pausa quase no fim"
+    beep(550, 0.30, 0.20, 'sine');
+    setTimeout(() => beep(660, 0.30, 0.20, 'sine'), 350);
+  }
+
+  /* ── Alarme de fim de sessão (toca 30 s ou até pausa manual) ── */
+
+  function stopAlarm() {
+    if (alarmTimer !== null) {
+      clearTimeout(alarmTimer);
+      alarmTimer = null;
+    }
+  }
+
+  function alarm() {
+    stopAlarm();
+    if (!soundOn) return;
+    let count = 0;
+    const MAX_BEATS = 15; // 15 × 2 s = 30 s
+
+    function beat() {
+      if (count >= MAX_BEATS) { alarmTimer = null; return; }
+      beep(1000, 0.25, 0.45, 'square');
+      setTimeout(() => beep(750, 0.25, 0.40, 'square'), 300);
+      count++;
+      alarmTimer = setTimeout(beat, 2000);
+    }
+    beat();
   }
 
   /* ── Accent helpers ── */
@@ -418,6 +452,7 @@
 
   /* ── Timer logic ── */
   function start() {
+    stopAlarm();
     if (audioCtx === null && soundOn) getAudio(); // unlock context
     running = true;
     btnStart.textContent = '⏸';
@@ -428,12 +463,19 @@
         return;
       }
       remaining--;
-      tick();
+      // Avisos por tempo restante
+      if (mode === 'focus') {
+        if (remaining === 300) warnFiveMin();   // 5 min
+        if (remaining === 60)  warnOneMin();    // 1 min
+      } else {
+        if (remaining === 60)  warnBreakEnd();  // 1 min (pausa)
+      }
       updateDisplay();
     }, 1000);
   }
 
   function pause() {
+    stopAlarm();
     running = false;
     clearInterval(interval);
     btnStart.textContent = '▶';
@@ -441,6 +483,7 @@
   }
 
   function stop() {
+    stopAlarm();
     running = false;
     clearInterval(interval);
     remaining = totalSecs;
@@ -454,7 +497,7 @@
     running = false;
     remaining = 0;
     updateDisplay();
-    chime();
+    alarm();
     phaseLabel.textContent = 'concluído ✓';
     btnStart.textContent   = '▶';
 
